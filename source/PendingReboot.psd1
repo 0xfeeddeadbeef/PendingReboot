@@ -3,7 +3,7 @@
     RootModule = 'PendingReboot.psm1'
 
     # Version number of this module.
-    ModuleVersion = '0.0.1'
+    ModuleVersion = '0.0.2'
 
     # ID used to uniquely identify this module
     GUID = '7c868fa4-b23e-4994-b74a-e938aef933dd'
@@ -18,10 +18,13 @@
     Description = 'Module to detect Windows OS pending reboots.'
 
     # Minimum version of the Windows PowerShell engine required by this module
-    PowerShellVersion = '4.0'
+    PowerShellVersion = '5.1'
+
+    # Supported PSEditions
+    CompatiblePSEditions = @('Desktop','Core')
 
     # Functions to export from this module
-    FunctionsToExport = @()
+    FunctionsToExport = @('Test-PendingReboot')
 
     # Cmdlets to export from this module
     CmdletsToExport = @()

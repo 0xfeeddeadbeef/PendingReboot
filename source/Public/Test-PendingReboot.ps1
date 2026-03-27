@@ -110,24 +110,24 @@ function Test-PendingReboot
     (
         [Parameter(Position = 0, ValueFromPipeline = $true, ValueFromPipelineByPropertyName = $true)]
         [Alias("CN", "Computer")]
-        [String[]]
+        [string[]]
         $ComputerName = $env:COMPUTERNAME,
 
         [Parameter()]
-        [System.Management.Automation.PSCredential]
         [System.Management.Automation.CredentialAttribute()]
+        [pscredential]
         $Credential,
 
         [Parameter()]
-        [Switch]
+        [switch]
         $Detailed,
 
         [Parameter()]
-        [Switch]
+        [switch]
         $SkipConfigurationManagerClientCheck,
 
         [Parameter()]
-        [Switch]
+        [switch]
         $SkipPendingFileRenameOperationsCheck
     )
 
@@ -137,69 +137,85 @@ function Test-PendingReboot
         {
             try
             {
-                $invokeWmiMethodParameters = @{
-                    Namespace    = 'root/default'
-                    Class        = 'StdRegProv'
-                    Name         = 'EnumKey'
-                    ComputerName = $computer
-                    ErrorAction  = 'Stop'
+                $invokeCimMethodParameters = @{
+                    Namespace   = 'root/default'
+                    ClassName   = 'StdRegProv'
+                    MethodName  = 'EnumKey'
+                    ErrorAction = 'Stop'
                 }
 
                 $hklm = [UInt32] "0x80000002"
 
-                if ($PSBoundParameters.ContainsKey('Credential'))
+                # Determine if the target is the local computer
+                $isLocal = [string]::IsNullOrEmpty($computer) -or
+                    $computer -eq '.' -or
+                    $computer -eq $env:COMPUTERNAME -or
+                    $computer -eq 'localhost'
+
+                if ($isLocal)
                 {
-                    $invokeWmiMethodParameters.Credential = $Credential
+                    $computer = $env:COMPUTERNAME
                 }
 
-                ## Query the Component Based Servicing Reg Key
-                $invokeWmiMethodParameters.ArgumentList = @($hklm, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\')
-                $registryComponentBasedServicing = (Invoke-WmiMethod @invokeWmiMethodParameters).sNames -contains 'RebootPending'
+                if ($PSBoundParameters.ContainsKey('Credential'))
+                {
+                    $cimSession = New-CimSession -ComputerName $computer -Credential $Credential
+                    $invokeCimMethodParameters.CimSession = $cimSession
+                }
+                elseif (-not $isLocal)
+                {
+                    $invokeCimMethodParameters.ComputerName = $computer
+                }
+                # Local computer: omit ComputerName to use local DCOM session (no WinRM required)
 
-                ## Query WUAU from the registry
-                $invokeWmiMethodParameters.ArgumentList = @($hklm, 'SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\')
-                $registryWindowsUpdateAutoUpdate = (Invoke-WmiMethod @invokeWmiMethodParameters).sNames -contains 'RebootRequired'
+                # Query the Component Based Servicing Reg Key
+                $invokeCimMethodParameters.Arguments = @{hDefKey = $hklm; sSubKeyName = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\'}
+                $registryComponentBasedServicing = (Invoke-CimMethod @invokeCimMethodParameters).sNames -contains 'RebootPending'
 
-                ## Query JoinDomain key from the registry - These keys are present if pending a reboot from a domain join operation
-                $invokeWmiMethodParameters.ArgumentList = @($hklm, 'SYSTEM\CurrentControlSet\Services\Netlogon')
-                $registryNetlogon = (Invoke-WmiMethod @invokeWmiMethodParameters).sNames
+                # Query WUAU from the registry
+                $invokeCimMethodParameters.Arguments = @{hDefKey = $hklm; sSubKeyName = 'SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\'}
+                $registryWindowsUpdateAutoUpdate = (Invoke-CimMethod @invokeCimMethodParameters).sNames -contains 'RebootRequired'
+
+                # Query JoinDomain key from the registry - These keys are present if pending a reboot from a domain join operation
+                $invokeCimMethodParameters.Arguments = @{hDefKey = $hklm; sSubKeyName = 'SYSTEM\CurrentControlSet\Services\Netlogon'}
+                $registryNetlogon = (Invoke-CimMethod @invokeCimMethodParameters).sNames
                 $pendingDomainJoin = ($registryNetlogon -contains 'JoinDomain') -or ($registryNetlogon -contains 'AvoidSpnSet')
 
-                ## Query ComputerName and ActiveComputerName from the registry and setting the MethodName to GetMultiStringValue
-                $invokeWmiMethodParameters.Name = 'GetMultiStringValue'
-                $invokeWmiMethodParameters.ArgumentList = @($hklm, 'SYSTEM\CurrentControlSet\Control\ComputerName\ActiveComputerName\', 'ComputerName')
-                $registryActiveComputerName = Invoke-WmiMethod @invokeWmiMethodParameters
+                # Query ComputerName and ActiveComputerName from the registry and setting the MethodName to GetMultiStringValue
+                $invokeCimMethodParameters.MethodName = 'GetMultiStringValue'
+                $invokeCimMethodParameters.Arguments = @{hDefKey = $hklm; sSubKeyName = 'SYSTEM\CurrentControlSet\Control\ComputerName\ActiveComputerName\'; sValueName = 'ComputerName'}
+                $registryActiveComputerName = Invoke-CimMethod @invokeCimMethodParameters
 
-                $invokeWmiMethodParameters.ArgumentList = @($hklm, 'SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName\', 'ComputerName')
-                $registryComputerName = Invoke-WmiMethod @invokeWmiMethodParameters
+                $invokeCimMethodParameters.Arguments = @{hDefKey = $hklm; sSubKeyName = 'SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName\'; sValueName = 'ComputerName'}
+                $registryComputerName = Invoke-CimMethod @invokeCimMethodParameters
 
                 $pendingComputerRename = $registryActiveComputerName -ne $registryComputerName -or $pendingDomainJoin
 
-                ## Query PendingFileRenameOperations from the registry
+                # Query PendingFileRenameOperations from the registry
                 if (-not $PSBoundParameters.ContainsKey('SkipPendingFileRenameOperationsCheck'))
                 {
-                    $invokeWmiMethodParameters.ArgumentList = @($hklm, 'SYSTEM\CurrentControlSet\Control\Session Manager\', 'PendingFileRenameOperations')
-                    $registryPendingFileRenameOperations = (Invoke-WmiMethod @invokeWmiMethodParameters).sValue
+                    $invokeCimMethodParameters.Arguments = @{hDefKey = $hklm; sSubKeyName = 'SYSTEM\CurrentControlSet\Control\Session Manager\'; sValueName = 'PendingFileRenameOperations'}
+                    $registryPendingFileRenameOperations = (Invoke-CimMethod @invokeCimMethodParameters).sValue
                     $registryPendingFileRenameOperationsBool = [bool]$registryPendingFileRenameOperations
                 }
 
-                ## Query ClientSDK for pending reboot status, unless SkipConfigurationManagerClientCheck is present
+                # Query ClientSDK for pending reboot status, unless SkipConfigurationManagerClientCheck is present
                 if (-not $PSBoundParameters.ContainsKey('SkipConfigurationManagerClientCheck'))
                 {
-                    $invokeWmiMethodParameters.NameSpace = 'ROOT\ccm\ClientSDK'
-                    $invokeWmiMethodParameters.Class = 'CCM_ClientUtilities'
-                    $invokeWmiMethodParameters.Name = 'DetermineifRebootPending'
-                    $invokeWmiMethodParameters.Remove('ArgumentList')
+                    $invokeCimMethodParameters.NameSpace = 'ROOT\ccm\ClientSDK'
+                    $invokeCimMethodParameters.ClassName = 'CCM_ClientUtilities'
+                    $invokeCimMethodParameters.MethodName = 'DetermineifRebootPending'
+                    $invokeCimMethodParameters.Remove('Arguments')
 
                     try
                     {
-                        $sccmClientSDK = Invoke-WmiMethod @invokeWmiMethodParameters
+                        $sccmClientSDK = Invoke-CimMethod @invokeCimMethodParameters
                         $systemCenterConfigManager = $sccmClientSDK.ReturnValue -eq 0 -and ($sccmClientSDK.IsHardRebootPending -or $sccmClientSDK.RebootPending)
                     }
                     catch
                     {
                         $systemCenterConfigManager = $null
-                        Write-Verbose -Message ($script:localizedData.invokeWmiClientSDKError -f $computer)
+                        Write-Verbose -Message ($script:localizedData.invokeCimClientSDKError -f $computer)
                     }
                 }
 
@@ -235,6 +251,14 @@ function Test-PendingReboot
             catch
             {
                 Write-Verbose "$Computer`: $_"
+            }
+            finally
+            {
+                if ($cimSession)
+                {
+                    Remove-CimSession -CimSession $cimSession
+                    $cimSession = $null
+                }
             }
         }
     }
