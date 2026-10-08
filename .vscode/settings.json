@@ -1,6 +1,6 @@
 {
     "editor.acceptSuggestionOnEnter": "off",
-    "editor.renderWhitespace": "boundary",
+    "editor.renderWhitespace": "none",
     "terminal.integrated.shell.windows": "pwsh.exe",
     "editor.multiCursorModifier": "alt",
     "files.trimTrailingWhitespace": true
