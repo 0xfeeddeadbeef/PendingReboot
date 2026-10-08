@@ -189,13 +189,16 @@ function Test-PendingReboot
                 $invokeCimMethodParameters.Arguments = @{hDefKey = $hklm; sSubKeyName = 'SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName\'; sValueName = 'ComputerName'}
                 $registryComputerName = Invoke-CimMethod @invokeCimMethodParameters
 
-                $pendingComputerRename = $registryActiveComputerName -ne $registryComputerName -or $pendingDomainJoin
+                $pendingComputerRename = $registryActiveComputerName.sValue -ne $registryComputerName.sValue -or $pendingDomainJoin
 
                 # Query PendingFileRenameOperations from the registry
                 if (-not $PSBoundParameters.ContainsKey('SkipPendingFileRenameOperationsCheck'))
                 {
                     $invokeCimMethodParameters.Arguments = @{hDefKey = $hklm; sSubKeyName = 'SYSTEM\CurrentControlSet\Control\Session Manager\'; sValueName = 'PendingFileRenameOperations'}
                     $registryPendingFileRenameOperations = (Invoke-CimMethod @invokeCimMethodParameters).sValue
+                    $registryPendingFileRenameOperations = $registryPendingFileRenameOperations |
+                        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+                        Select-Object -Unique
                     $registryPendingFileRenameOperationsBool = [bool]$registryPendingFileRenameOperations
                 }
 
