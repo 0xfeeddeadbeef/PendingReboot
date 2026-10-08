@@ -88,11 +88,11 @@ InModuleScope $script:projectName {
                 }
 
                 Mock -Verifiable -CommandName Invoke-CimMethod -ParameterFilter { $Arguments.sSubKeyName -like "*ActiveComputerName\" } -MockWith {
-                    return 'ActiveComputerName'
+                    return @{ sValue = 'ActiveComputerName' }
                 }
 
                 Mock -Verifiable -CommandName Invoke-CimMethod -ParameterFilter { $Arguments.sSubKeyName -like "*\ComputerName\" } -MockWith {
-                    return 'NewComputerName'
+                    return @{ sValue = 'NewComputerName' }
                 }
 
                 Mock -Verifiable -CommandName Invoke-CimMethod -ParameterFilter { $Arguments.sSubKeyName -like "*Session Manager\" } -MockWith {
@@ -150,11 +150,11 @@ InModuleScope $script:projectName {
                 }
 
                 Mock -CommandName Invoke-CimMethod -ParameterFilter { $Arguments.sSubKeyName -like "*ActiveComputerName\" } -MockWith {
-                    return 'ActiveComputerName'
+                    return @{ sValue = 'ActiveComputerName' }
                 }
 
                 Mock -CommandName Invoke-CimMethod -ParameterFilter { $Arguments.sSubKeyName -like "*\ComputerName\" } -MockWith {
-                    return 'ActiveComputerName'
+                    return @{ sValue = 'ActiveComputerName' }
                 }
 
                 Mock -CommandName Invoke-CimMethod -ParameterFilter { $Arguments.sSubKeyName -like "*Session Manager\" } -MockWith {
@@ -230,19 +230,19 @@ InModuleScope $script:projectName {
                 }
 
                 Mock -CommandName Invoke-CimMethod -ParameterFilter { $Arguments.sSubKeyName -like "*ActiveComputerName\" -and $ComputerName -eq 'WKS01' } -MockWith {
-                    return 'ActiveComputerName'
+                    return @{ sValue = 'ActiveComputerName' }
                 }
 
                 Mock -CommandName Invoke-CimMethod -ParameterFilter { $Arguments.sSubKeyName -like "*ActiveComputerName\" -and $ComputerName -eq 'WKS02' } -MockWith {
-                    return 'ActiveComputerName'
+                    return @{ sValue = 'ActiveComputerName' }
                 }
 
                 Mock -CommandName Invoke-CimMethod -ParameterFilter { $Arguments.sSubKeyName -like "*\ComputerName\" -and $ComputerName -eq 'WKS01' } -MockWith {
-                    return 'ActiveComputerName'
+                    return @{ sValue = 'ActiveComputerName' }
                 }
 
                 Mock -CommandName Invoke-CimMethod -ParameterFilter { $Arguments.sSubKeyName -like "*\ComputerName\" -and $ComputerName -eq 'WKS02' } -MockWith {
-                    return 'NewComputerName'
+                    return @{ sValue = 'NewComputerName' }
                 }
 
                 Mock -CommandName Invoke-CimMethod -ParameterFilter { $Arguments.sSubKeyName -like "*Session Manager\" -and $ComputerName -eq 'WKS01' } -MockWith {
